@@ -1,6 +1,61 @@
 ［版本号］2.0［版本号］
 ［更新内容］
-1. 补全 Claude Code 与 Codex 最新官方请求头
-2. 修复部分中转站兼容问题
+[size=5][b]Agora2Responses 更新日志：Claude Code 全链路伪装、Codex 新版指纹与全客户端升级[/b][/size]
+
+[quote]本次更新重点补全了 Claude Code 与 Codex 的最新官方客户端指纹及请求体伪装逻辑，同步升级了全部内置客户端分组版本，并修复了多处协议转换与网关路由问题，进一步提升第三方 AI 中转站的兼容性。[/quote]
+
+[size=4][b][color=#1e88e5]一、新增核心功能[/color][/b][/size]
+[list]
+[*][b]Claude Code 全链路官方伪装[/b]
+  [list]
+  [*]同步至官方最新版 [b]claude-cli/2.1.355 (external, cli)[/b]，补齐 x-app、anthropic-beta、anthropic-dangerous-direct-browser-access、x-claude-code-session-id 及 SDK 1.24.0 对应的完整桌面端 X-Stainless-* 请求头，并在流式请求时自动附带 X-Stainless-Helper-Method: stream。
+  [*]新增请求体自动整形逻辑（同时覆盖 OpenAI Chat 转 Messages 与原生 /v1/messages 转发）：按首条用户消息动态计算并注入 x-anthropic-billing-header、自动补全 You are Claude Code 身份声明块，并基于持久化设备/会话 ID 生成 JSON 格式的 metadata.user_id（count_tokens 接口自动跳过 metadata）。
+  [*]为 Claude Code 的 /v1/messages 与 /v1/messages/count_tokens 请求自动拼接 ?beta=true 查询参数，并防止重复追加。
+  [/list]
+[*][b]上游鉴权方式按站动态切换[/b]
+  [list]
+  [*]新增内部控制头 [b]X-Auth-Mode[/b]：无需修改代码，在单个中转站的「自定义请求头」中填写 X-Auth-Mode: bearer 或 X-Auth-Mode: x-api-key 即可按站切换鉴权方式；发往上游前网关会自动剥离该控制头。
+  [/list]
+[*][b]Codex 新版指纹与 WebSocket 增强[/b]
+  [list]
+  [*]升级至官方 [b]0.179.0[/b]（Ubuntu 24.04 / VS Code 1.151.0），补全 version、session_id（与 session-id 双格式兼容）、x-codex-window-id 及 x-codex-turn-metadata（含安装/会话/线程/窗口/轮次 ID 与按系统匹配的 sandbox 字段），并在 TUI / VSCode / Desktop 的 User-Agent 末尾补齐客户端括号信息。
+  [*]统一对齐 session-id、session_id、thread-id、x-client-request-id 与请求体 prompt_cache_key。
+  [*]请求体自动剔除非 Codex 的 Chat 参数（temperature、top_p、max_output_tokens、presence_penalty、frequency_penalty、seed、logprobs、top_logprobs），自动补齐 prompt_cache_key、Codex instructions 前缀以及默认 reasoning 配置（effort: medium、summary: auto）。
+  [*]WebSocket 通道同步接入 Codex 请求体整形，并在握手时附带官方 OpenAI-Beta: responses_websockets=2026-02-06 请求头。
+  [/list]
+[/list]
+
+[size=4][b][color=#1e88e5]二、全客户端指纹版本升级[/color][/b][/size]
+[list]
+[*][b]Claude Code[/b]：升级至 2.1.355，补全完整请求头与请求体伪装
+[*][b]Codex 全家桶（CLI / TUI / VSCode / Desktop）[/b]：升级至 0.179.0，补全新版窗口与 Turn 元数据头
+[*][b]OpenCode[/b]：升级至 opencode/2.6.7
+[*][b]Cursor[/b]：升级至 3.35.0，新增 x-cursor-client-os、x-cursor-client-arch、x-ghost-mode
+[*][b]Cline / DeepSeek / ZCode / pi[/b]：统一升级至 OpenAI/JS 7.80.0，补全完整 Stainless 平台与 Node 24 运行时头
+[*][b]Trae[/b]：升级至 OpenAI/JS 7.80.0，独立新增 HTTP-Referer 与 X-Title
+[*][b]oh-my-pi（OMP）[/b]：补齐 X-Stainless-OS、X-Stainless-Arch、X-Stainless-Runtime-Version
+[*][b]Kilo Code[/b]：升级至 kilo-code/7.9.0（Node 24.3.0）
+[*][b]Roo Code[/b]：升级至归档终版 roo-code/3.54.0（Node 24.3.0）
+[*][b]GitHub Copilot[/b]：升级至 0.41 / VS Code 1.151.0，新增 Openai-Intent 与 X-Initiator
+[*][b]Grok CLI[/b]：升级至 1.1.7
+[/list]
+
+[size=4][b][color=#1e88e5]三、协议转换与网关修复[/color][/b][/size]
+[list]
+[*][b]网关路由（GatewayServer）[/b]：在 Chat 入口补调参数归一化逻辑；将 codexDefaults 限定为仅对 Codex 分组生效，避免污染其他 Responses 分组；原生 Messages 路径同步接入 Claude Code 伪装并优化 Accept 头处理。
+[*][b]上游请求（Upstream）[/b]：endpoint() 支持按单次请求分组解析路径与查询参数；调整 anthropic-version 写入顺序，允许用户自定义请求头正常覆盖。
+[*][b]Responses 协议转换（Protocol）[/b]：修复 max_tokens=0 与 max_completion_tokens 共存时的误判冲突；为工具调用完成事件补充 call_id 兜底匹配；兼容部分中转站跳过流式文本增量、直接在结束帧返回正文的情况。
+[*][b]Anthropic 协议桥接（MessagesBridge）[/b]：自动合并连续同角色消息，修复并行工具调用生成多条连续 tool_result 触发 400 错误的问题；避免同时发送 temperature 与 top_p（兼容 Claude 4+ 模型）；兜底 max_tokens <= 0 与空 stop 参数。
+[*][b]代码与界面清理（TestGroup / GatewayApp）[/b]：修复枚举构造参数引用 companion object 导致的编译问题，清理重复定义的 optionLabel 扩展属性。
+[/list]
+
+[size=4][b][color=#1e88e5]四、使用提示[/color][/b][/size]
+[list]
+[*]接入限定 Claude Code 的中转站时，请在「客户端测试分组」中选择 [b]Claude Code · Messages[/b]；如遇 401 且中转站要求 Bearer 鉴权，在该上游自定义请求头中添加一行：
+[code]X-Auth-Mode: bearer[/code]
+[*]如遇 Claude 中转站提示 OAuth/Beta 权限错误，可在自定义请求头中覆写 anthropic-beta 并追加 oauth-2025-04-20。
+[*]接入严格校验新版 Codex 的中转站时，建议优先使用 [b]Codex TUI · Responses[/b] 或 [b]Codex CLI · Responses[/b]，必要时可在连接选项中开启 WebSocket 传输。
+[/list]
+
 ［更新内容］
 ［下载链接］https://baidu.com［下载链接］
