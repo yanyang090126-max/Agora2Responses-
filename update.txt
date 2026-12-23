@@ -1,4 +1,4 @@
-［版本号］2.0［版本号］
+［版本号］1.8［版本号］
 ［更新内容］
 [size=5][b]Agora2Responses 更新日志：Claude Code 全链路伪装、Codex 新版指纹与全客户端升级[/b][/size]
 
